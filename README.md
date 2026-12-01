@@ -81,7 +81,7 @@ Everything runs locally (or in the Cowork sandbox) with your user permissions.
 **Hooks.** The plugin registers hooks that run `python3 scripts/consolex.py hook`:
 
 - `SessionStart`: writes the launcher `~/.consolex/bin/consolex` (used for isolated runs). If you have installed ConsoleX tasks, it also starts a background refresh of those task Skills, at most once an hour.
-- `UserPromptSubmit`: handles the `/consolex:…` commands. When you start a `/cx-…` task it marks the session, fetches the task's latest approved method and tells ConsoleX a session started; while that session works it reports activity at most every two minutes. In any other session it exits at once without a network call.
+- `UserPromptSubmit`: handles the `/consolex:…` commands. When you start a `/cx-…` task it marks the session, fetches the task's latest approved method and tells ConsoleX a session started; while that session works it reports activity at most every 30 seconds (what each report carries is under "Sent while a task session works"). In any other session it exits at once without a network call.
 - `PostToolUse` on `Skill`: the same as starting a task, when Claude loads a `cx-…` Skill itself.
 - `PreToolUse` on `consolex_start_task`: binds the call's fresh nonce to this Claude session through a short-lived, one-use local receipt; it does not change the call or grant permission to use the tool.
 - `PreToolUse` / `PostToolUse` on `AskUserQuestion`: in a task session only, tells ConsoleX that a question to you is open, then answered. In an unattended run (below) it refuses the question instead, because nobody would answer it.
@@ -108,7 +108,11 @@ Setting up the run changes nothing outside that folder: not your own Claude sett
 - `~/.consolex/started/`: tasks you start with `/consolex:start` without adding them, and the ConsoleX Skills they use. Claude does not load these as Skills.
 - Session state in Claude Code's plugin data folder, kept for 7 days.
 
-**Sent to ConsoleX with a delivery.** The delivery (the reply, or the text files it names), the "Needs your confirmation" items, the model id, and the tool calls of this session since the task started: commands, URLs, queries and file paths with their results. Long outputs are shortened, images are not sent, and keys and tokens are masked. Only the latest 80 tool calls are sent, so use one session per task. Set `CONSOLEX_TOOL_EVIDENCE=off` to send only the delivery.
+**Sent to ConsoleX with a delivery.** The delivery (the reply, or the text files it names), the "Needs your confirmation" items, the model id, and the tool calls of this session since the task started: commands, URLs, queries and file paths with their results. Long outputs are shortened, images are not sent, and keys and tokens are masked. Only the latest 80 tool calls are sent, so use one session per task. The same records are also sent while the session works; see the next paragraph.
+
+**Sent while a task session works.** From the moment you start a task (a `/cx-…` command or `/consolex:start`) until that session ends, the plugin tells ConsoleX what the session is doing: at most every 30 seconds while it works, and once when it ends. This happens before any delivery. Each update carries the session's tool calls since the task started with their results (the latest 80, shortened, keys and tokens masked), the visible model replies and tool requests in the order they happened (up to 400 entries; the model's private reasoning is never sent), and the messages you typed in that session since the task started (the latest 40, keys and tokens masked). ConsoleX shows them as the run in progress, and the check reads your messages as the request and the rest as evidence. `CONSOLEX_TOOL_EVIDENCE=off` stops the tool calls, results and model replies; your messages are still sent, because the check needs the request. A session in which you never started a task sends nothing.
+
+Masking covers passwords, tokens and keys written as settings (`AWS_SECRET_ACCESS_KEY=…`, `password: …`), passwords inside addresses (`postgres://user:…@host`), `Authorization` and `Cookie` headers, `curl -u user:…`, private key blocks, and issued key formats (JSON Web Tokens, OpenAI, Stripe, GitHub, GitLab, Slack, AWS, Google, Hugging Face). It cannot recognise a secret that has no such shape, so keep those out of a task session.
 
 **Sent with a stage.** In a task with staged checks, the complete text of each stage Claude hands in with `consolex_checkpoint` and the stage's name; nothing else of the session. A stage hand-in is checked by ConsoleX, which may bill the checks the task asks for.
 
@@ -128,7 +132,7 @@ Sessions where you have not started a ConsoleX task send nothing.
 
 | Variable | Effect |
 | --- | --- |
-| `CONSOLEX_TOOL_EVIDENCE=off` | Send only the delivery, not the session's tool calls. |
+| `CONSOLEX_TOOL_EVIDENCE=off` | Do not send the session's tool calls or model replies. The delivery and your messages in the session are still sent. |
 | `CONSOLEX_NO_BROWSER=1` | `/consolex:login` prints the link instead of opening the browser. |
 | `CONSOLEX_HOME` | Folder for the connection (default `~/.consolex`). |
 | `CONSOLEX_SKILLS_DIR` | Where `/consolex:add` installs Skills (default `~/.claude/skills`). |
